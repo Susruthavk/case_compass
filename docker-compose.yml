@@ -1,0 +1,36 @@
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    environment:
+      CLICKHOUSE_DB: case_compass
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-compass}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-compass_dev}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      # Files here run once, the first time the data volume is created.
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "8123:8123"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8123/ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    environment:
+      PORT: 3001
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_DB: case_compass
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-compass}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-compass_dev}
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    ports:
+      - "3001:3001"
+
+volumes:
+  clickhouse_data:
