@@ -1,0 +1,4 @@
+Skill catalogue from the assignment (8 skills):
+query-performance, replication, ingestion, kafka-integration, billing, security-access, backups, upgrades
+
+Scenario week: Monday 2027-03-15 to Friday 2027-03-19. Working hours are in local time.
