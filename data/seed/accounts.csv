@@ -1,0 +1,10 @@
+account_id,name,criticality
+acc_01,Northwind Analytics,0
+acc_02,Bluepeak Retail,1
+acc_03,Cobalt Logistics,2
+acc_04,Delta Health Systems,2
+acc_05,Ember Payments,3
+acc_06,Falcon Telecom,4
+acc_07,Granite Insurance,4
+acc_08,Harbor Bank,5
+acc_09,Iris Streaming,5

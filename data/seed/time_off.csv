@@ -1,0 +1,5 @@
+time_off_id,agent_id,start_at,end_at,note
+to_01,ada_park,2027-03-15T04:00:00Z,2027-03-20T04:00:00Z,Vacation
+to_02,omar_haddad,2027-03-17T11:00:00Z,2027-03-17T16:00:00Z,Dentist (local time)
+to_03,mei_tanaka,2027-03-17T15:00:00Z,2027-03-19T15:00:00Z,Conference
+to_04,dev_raman,2027-03-15T04:00:00Z,2027-03-20T04:00:00Z,Sick

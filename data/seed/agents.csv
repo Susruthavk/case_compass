@@ -1,0 +1,11 @@
+agent_id,name,email,region,timezone,level,severities,work_days,work_start,work_end
+ada_park,Ada Park,ada.park@example.com,AMER,America/New_York,L1,sev2|sev3,1|2|3|4|5,09:00,17:00
+ben_osei,Ben Osei,ben.osei@example.com,AMER,America/Denver,L1,sev3,1|2|3|4|5,08:00,16:00
+carla_mendes,Carla Mendes,carla.mendes@example.com,AMER,America/Los_Angeles,L2,sev1|sev2|sev3,1|2|3|4,07:00,17:00
+dev_raman,Dev Raman,dev.raman@example.com,AMER,America/New_York,L3,sev1|sev2|sev3,1|2|3|4|5,10:00,18:00
+omar_haddad,Omar Haddad,omar.haddad@example.com,EMEA,Europe/Berlin,L2,sev1|sev2|sev3,1|2|3|4|5,09:00,17:00
+sofia_lindqvist,Sofia Lindqvist,sofia.lindqvist@example.com,EMEA,Europe/Berlin,L1,sev1|sev2|sev3,1|2|3|4|5,08:00,16:00
+tunde_bakare,Tunde Bakare,tunde.bakare@example.com,EMEA,Europe/London,L1,,1|2|3|4|5,09:00,17:00
+mei_tanaka,Mei Tanaka,mei.tanaka@example.com,APAC,Asia/Tokyo,L3,sev1|sev2|sev3,1|2|3|4|5,09:00,18:00
+arjun_nair,Arjun Nair,arjun.nair@example.com,APAC,Asia/Kolkata,L2,sev2|sev3,7|1|2|3|4,10:00,19:00
+liam_oconnor,Liam O'Connor,liam.oconnor@example.com,APAC,Australia/Sydney,L1,sev2|sev3,1|2|3|4|5,22:00,06:00

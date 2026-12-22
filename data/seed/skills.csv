@@ -1,0 +1,9 @@
+skill,description
+query-performance,"Slow queries, indexes, query plans"
+replication,"Replicas, keeper, replication lag"
+ingestion,"Inserts, batching, data loading"
+kafka-integration,Kafka engine and connectors
+billing,"Plans, usage and invoices"
+security-access,"Users, roles, network access"
+backups,Backup and restore
+upgrades,Version upgrades and compatibility
