@@ -26,6 +26,10 @@ services:
       CLICKHOUSE_DB: case_compass
       CLICKHOUSE_USER: ${CLICKHOUSE_USER:-compass}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-compass_dev}
+      SEED_DIR: /seed
+    volumes:
+      # Clean seed files, loaded into empty tables when the API starts.
+      - ./data/seed:/seed:ro
     depends_on:
       clickhouse:
         condition: service_healthy
