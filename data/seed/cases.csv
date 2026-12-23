@@ -1,0 +1,6 @@
+case_id,account_id,severity,required_skills,received_at
+S1,acc_03,sev3,ingestion,2027-03-15T14:30:00Z
+S2,acc_08,sev1,replication,2027-03-17T15:30:00Z
+S3,acc_06,sev2,kafka-integration,2027-03-19T21:30:00Z
+S4,acc_02,sev1,security-access,2027-03-18T02:00:00Z
+S5,acc_07,sev2,security-access,2027-03-16T06:00:00Z

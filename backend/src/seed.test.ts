@@ -71,6 +71,26 @@ describe("seed files in data/seed", () => {
     expect(off("dev_raman").start_at).toBe("2027-03-15 04:00:00.000"); // swapped dates read as 15 to 19
   });
 
+  it("loads the five scenario cases exactly as in the brief", () => {
+    const crit = (accountId: string) => seed.accounts.find((a) => a.account_id === accountId)!.criticality;
+    const expected: [string, number, string, string, string][] = [
+      // id, account criticality, severity, skill, received (UTC)
+      ["S1", 2, "sev3", "ingestion", "2027-03-15 14:30:00.000"],
+      ["S2", 5, "sev1", "replication", "2027-03-17 15:30:00.000"],
+      ["S3", 4, "sev2", "kafka-integration", "2027-03-19 21:30:00.000"],
+      ["S4", 1, "sev1", "security-access", "2027-03-18 02:00:00.000"],
+      ["S5", 4, "sev2", "security-access", "2027-03-16 06:00:00.000"],
+    ];
+    expect(seed.cases).toHaveLength(5);
+    for (const [id, criticality, severity, skill, received] of expected) {
+      const c = seed.cases.find((x) => x.case_id === id)!;
+      expect(crit(c.account_id)).toBe(criticality);
+      expect(c.severity).toBe(severity);
+      expect(c.required_skills).toEqual([skill]);
+      expect(c.received_at).toBe(received);
+    }
+  });
+
   it("covers every criticality level from 0 to 5 in accounts", () => {
     const levels = new Set(seed.accounts.map((a) => a.criticality));
     for (const c of [0, 1, 2, 3, 4, 5]) expect(levels.has(c)).toBe(true);
@@ -86,6 +106,7 @@ describe("parseSeed validation", () => {
     agent_skills: "agent_id,skill,proficiency\na1,billing,3\n",
     time_off: "time_off_id,agent_id,start_at,end_at,note\nto1,a1,2027-03-15T00:00:00Z,2027-03-16T00:00:00Z,x\n",
     accounts: "account_id,name,criticality\nacc1,Acme,3\n",
+    cases: "case_id,account_id,severity,required_skills,received_at\nc1,acc1,sev2,billing,2027-03-15T14:30:00Z\n",
   };
 
   it("accepts a valid set", () => {
@@ -108,6 +129,12 @@ describe("parseSeed validation", () => {
   it("rejects an unknown agent in time off", () => {
     const bad = "time_off_id,agent_id,start_at,end_at,note\nto1,nobody,2027-03-15T00:00:00Z,2027-03-16T00:00:00Z,x\n";
     expect(() => parseSeed({ ...good, time_off: bad })).toThrow(/unknown agent/);
+  });
+
+  it("rejects a case for an unknown account or skill", () => {
+    const header = "case_id,account_id,severity,required_skills,received_at\n";
+    expect(() => parseSeed({ ...good, cases: header + "c1,nobody,sev2,billing,2027-03-15T14:30:00Z\n" })).toThrow(/unknown account/);
+    expect(() => parseSeed({ ...good, cases: header + "c1,acc1,sev2,kafka,2027-03-15T14:30:00Z\n" })).toThrow(/catalogue/);
   });
 
   it("rejects criticality above 5", () => {

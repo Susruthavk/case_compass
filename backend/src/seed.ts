@@ -22,6 +22,15 @@ export type SkillRow = { skill: string; description: string };
 export type AgentSkillRow = { agent_id: string; skill: string; proficiency: number };
 export type TimeOffRow = { time_off_id: string; agent_id: string; start_at: string; end_at: string; note: string };
 export type AccountRow = { account_id: string; name: string; criticality: number };
+export type CaseRow = {
+  case_id: string;
+  account_id: string;
+  severity: "sev1" | "sev2" | "sev3";
+  required_skills: string[];
+  received_at: string;
+  status: "new";
+  assigned_agent_id: null;
+};
 
 export type SeedData = {
   agents: AgentRow[];
@@ -29,6 +38,7 @@ export type SeedData = {
   agent_skills: AgentSkillRow[];
   time_off: TimeOffRow[];
   accounts: AccountRow[];
+  cases: CaseRow[];
 };
 
 // ---- small parsing helpers ------------------------------------------------
@@ -109,7 +119,27 @@ export function parseSeed(files: Record<keyof SeedData, string>): SeedData {
     criticality: integer(r.criticality, `${r.account_id} criticality`, 0, 5),
   }));
 
-  return { agents, skills, agent_skills, time_off, accounts };
+  const accountIds = new Set(accounts.map((a) => a.account_id));
+  const cases: CaseRow[] = parseCsv(files.cases).map((r) => {
+    if (!accountIds.has(r.account_id)) throw new Error(`case ${r.case_id}: unknown account "${r.account_id}"`);
+    if (!["sev1", "sev2", "sev3"].includes(r.severity)) throw new Error(`case ${r.case_id}: unknown severity "${r.severity}"`);
+    const required_skills = splitList(r.required_skills);
+    if (required_skills.length === 0) throw new Error(`case ${r.case_id}: needs at least one required skill`);
+    for (const s of required_skills) {
+      if (!skillNames.has(s)) throw new Error(`case ${r.case_id}: skill "${s}" is not in the catalogue`);
+    }
+    return {
+      case_id: r.case_id,
+      account_id: r.account_id,
+      severity: r.severity as CaseRow["severity"],
+      required_skills,
+      received_at: toClickHouseDateTime(r.received_at),
+      status: "new",
+      assigned_agent_id: null,
+    };
+  });
+
+  return { agents, skills, agent_skills, time_off, accounts, cases };
 }
 
 export function loadSeedFiles(dir: string = SEED_DIR): SeedData {
@@ -120,6 +150,7 @@ export function loadSeedFiles(dir: string = SEED_DIR): SeedData {
     agent_skills: read("agent_skills"),
     time_off: read("time_off"),
     accounts: read("accounts"),
+    cases: read("cases"),
   });
 }
 
@@ -144,6 +175,7 @@ export async function seedIfEmpty(): Promise<void> {
     ["agent_skills", seed.agent_skills],
     ["time_off", seed.time_off],
     ["accounts", seed.accounts],
+    ["cases", seed.cases],
   ];
 
   for (const [table, rows] of tables) {
