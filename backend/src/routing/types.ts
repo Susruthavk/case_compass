@@ -18,3 +18,9 @@ export type TimeOffWindow = {
   start_at: string;
   end_at: string;
 };
+
+// One skill an agent has, with proficiency from 1 (basic) to 5 (expert).
+export type AgentSkill = {
+  skill: string;
+  proficiency: number;
+};
