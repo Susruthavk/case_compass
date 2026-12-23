@@ -36,5 +36,22 @@ services:
     ports:
       - "3001:3001"
 
+  # The screens. nginx serves the built React app and passes /api to the backend.
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+  # Frontend unit tests. Not started by `docker compose up`, run with:
+  #   docker compose --profile test run --rm frontend-test
+  frontend-test:
+    build:
+      context: ./frontend
+      target: build
+    command: ["npm", "test"]
+    profiles: ["test"]
+
 volumes:
   clickhouse_data:
