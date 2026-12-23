@@ -35,7 +35,7 @@ export const SQL = {
                           countIf(outcome = 'assigned') AS assigned,
                           countIf(outcome = 'escalated') AS escalated,
                           countIf(used_fallback = 1) AS fallback_used,
-                          round(countIf(outcome = 'escalated') / count(), 2) AS escalation_rate
+                          round(countIf(outcome = 'escalated') / count(), 4) AS escalation_rate
                    FROM routing_records
                    GROUP BY target_level
                    ORDER BY target_level`,

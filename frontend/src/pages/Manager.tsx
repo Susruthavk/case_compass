@@ -20,7 +20,7 @@ export default function Manager() {
           <table>
             <thead><tr><th scope="col">Target level</th><th scope="col" className="num">Cases</th><th scope="col" className="num">Assigned</th><th scope="col" className="num">Escalated</th><th scope="col" className="num">Fell back to L3</th><th scope="col" className="num">Escalation rate</th></tr></thead>
             <tbody>{rows.map((r) => (
-              <tr key={r.target_level}><th scope="row">{r.target_level}</th><td className="num">{r.cases}</td><td className="num">{r.assigned}</td><td className="num">{r.escalated}</td><td className="num">{r.fallback_used}</td><td className="num">{Math.round(r.escalation_rate * 100)}%</td></tr>
+              <tr key={r.target_level}><th scope="row">{r.target_level}</th><td className="num">{r.cases}</td><td className="num">{r.assigned}</td><td className="num">{r.escalated}</td><td className="num">{r.fallback_used}</td><td className="num">{(r.escalation_rate * 100).toFixed(1)}%</td></tr>
             ))}</tbody>
           </table>
         )}
