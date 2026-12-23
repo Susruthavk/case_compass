@@ -10,7 +10,7 @@ Requirements: Docker Desktop. Nothing else needs installing.
 
 ```
 docker compose up --build
-```
+Note: the first run downloads images and installs packages, which takes a few minutes. After that it starts in seconds.
 
 The first start takes a few minutes (it builds the images and downloads ClickHouse). Wait for these two lines in the log:
 
