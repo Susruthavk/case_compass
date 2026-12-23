@@ -4,3 +4,13 @@ S2,acc_08,sev1,replication,2027-03-17T15:30:00Z
 S3,acc_06,sev2,kafka-integration,2027-03-19T21:30:00Z
 S4,acc_02,sev1,security-access,2027-03-18T02:00:00Z
 S5,acc_07,sev2,security-access,2027-03-16T06:00:00Z
+C01,acc_05,sev3,billing,2027-03-15T09:00:00Z
+C02,acc_01,sev3,query-performance,2027-03-15T20:00:00Z
+C03,acc_06,sev2,replication,2027-03-16T02:00:00Z
+C04,acc_02,sev1,security-access,2027-03-16T09:00:00Z
+C05,acc_07,sev2,replication,2027-03-16T14:00:00Z
+C06,acc_08,sev1,replication,2027-03-16T15:00:00Z
+C07,acc_04,sev3,backups,2027-03-17T14:30:00Z
+C08,acc_05,sev2,billing,2027-03-17T14:45:00Z
+C09,acc_09,sev2,ingestion,2027-03-19T17:00:00Z
+C10,acc_01,sev3,upgrades,2027-03-18T12:00:00Z

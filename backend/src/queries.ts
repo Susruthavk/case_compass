@@ -28,6 +28,37 @@ export const SQL = {
                           target_level, assigned_level, winner_agent_id, used_fallback,
                           candidates, explanation, rules_version
                    FROM routing_records ORDER BY decided_at DESC, record_id`,
+  // Manager view 1: how routing went, per target level.
+  reportOutcomes: `SELECT target_level,
+                          count() AS cases,
+                          countIf(outcome = 'assigned') AS assigned,
+                          countIf(outcome = 'escalated') AS escalated,
+                          countIf(used_fallback = 1) AS fallback_used,
+                          round(countIf(outcome = 'escalated') / count(), 2) AS escalation_rate
+                   FROM routing_records
+                   GROUP BY target_level
+                   ORDER BY target_level`,
+  // Manager view 2: who is carrying the work.
+  reportWorkload: `SELECT r.winner_agent_id AS agent_id, a.name AS name, a.level AS level, a.region AS region,
+                          count() AS cases,
+                          countIf(c.severity IN ('sev1', 'sev2')) AS urgent_cases
+                   FROM routing_records AS r
+                   LEFT JOIN (SELECT case_id, severity FROM cases FINAL) AS c ON c.case_id = r.case_id
+                   LEFT JOIN (SELECT agent_id, name, toString(level) AS level, region
+                              FROM agents FINAL WHERE is_deleted = 0) AS a ON a.agent_id = r.winner_agent_id
+                   WHERE r.outcome = 'assigned'
+                   GROUP BY agent_id, name, level, region
+                   ORDER BY cases DESC, agent_id`,
+  // Manager view 3: cases that still need a person to step in (most urgent first).
+  reportEscalations: `SELECT r.case_id AS case_id, c.severity AS severity, c.account_id AS account_id,
+                             acc.name AS account_name, acc.criticality AS criticality,
+                             r.target_level AS target_level, r.received_at AS received_at, r.explanation AS explanation
+                      FROM routing_records AS r
+                      INNER JOIN (SELECT case_id, severity, account_id, status FROM cases FINAL) AS c ON c.case_id = r.case_id
+                      LEFT JOIN (SELECT account_id, name, criticality FROM accounts FINAL WHERE is_deleted = 0) AS acc
+                        ON acc.account_id = c.account_id
+                      WHERE r.outcome = 'escalated' AND c.status = 'needs_escalation'
+                      ORDER BY c.severity, r.received_at`,
   // Load = how many cases an agent currently holds (used by the least loaded tie break).
   load: `SELECT assigned_agent_id AS agent_id, count() AS n
          FROM cases FINAL
@@ -163,4 +194,45 @@ export async function updateCaseRouting(
     }],
     format: "JSONEachRow",
   });
+}
+
+// ---- manager reports ---------------------------------------------------------
+// ClickHouse sends counts as text in JSON, so they are turned into numbers here.
+
+export async function reportOutcomes() {
+  const found = await rows<Record<string, string | number>>(SQL.reportOutcomes);
+  return found.map((r) => ({
+    target_level: String(r.target_level),
+    cases: Number(r.cases),
+    assigned: Number(r.assigned),
+    escalated: Number(r.escalated),
+    fallback_used: Number(r.fallback_used),
+    escalation_rate: Number(r.escalation_rate),
+  }));
+}
+
+export async function reportWorkload() {
+  const found = await rows<Record<string, string | number>>(SQL.reportWorkload);
+  return found.map((r) => ({
+    agent_id: String(r.agent_id),
+    name: String(r.name),
+    level: String(r.level),
+    region: String(r.region),
+    cases: Number(r.cases),
+    urgent_cases: Number(r.urgent_cases),
+  }));
+}
+
+export async function reportEscalations() {
+  const found = await rows<Record<string, string | number>>(SQL.reportEscalations);
+  return found.map((r) => ({
+    case_id: String(r.case_id),
+    severity: String(r.severity),
+    account_id: String(r.account_id),
+    account_name: String(r.account_name),
+    criticality: Number(r.criticality),
+    target_level: String(r.target_level),
+    received_at: dbToIso(String(r.received_at)),
+    explanation: String(r.explanation),
+  }));
 }

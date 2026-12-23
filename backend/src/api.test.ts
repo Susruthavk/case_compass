@@ -24,6 +24,9 @@ vi.mock("./queries.js", () => ({
   listRoutingRecords: async () => [],
   caseExists: async (id: string) => fake.existing.has(id),
   insertCase: async (input: unknown) => { fake.inserted.push(input); return "C-1"; },
+  reportOutcomes: async () => [{ target_level: "L2", cases: 4, assigned: 3, escalated: 1, fallback_used: 1, escalation_rate: 0.25 }],
+  reportWorkload: async () => [{ agent_id: "carla_mendes", name: "Carla Mendes", level: "L2", region: "AMER", cases: 3, urgent_cases: 2 }],
+  reportEscalations: async () => [{ case_id: "S3", severity: "sev2", account_id: "acc_06", account_name: "Falcon Telecom", criticality: 4, target_level: "L2", received_at: "2027-03-19T21:30:00.000Z", explanation: "No eligible L2 or L3 agents." }],
 }));
 
 vi.mock("./service.js", async () => {
@@ -110,6 +113,23 @@ describe("POST /api/cases/:id/route", () => {
     const res = await route("done");
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe("already_routed");
+  });
+});
+
+describe("manager reports", () => {
+  it("GET /api/reports/outcomes returns numbers per target level", async () => {
+    const body = await (await fetch(`${base}/api/reports/outcomes`)).json();
+    expect(body[0]).toMatchObject({ target_level: "L2", cases: 4, escalation_rate: 0.25 });
+  });
+
+  it("GET /api/reports/workload returns cases per agent", async () => {
+    const body = await (await fetch(`${base}/api/reports/workload`)).json();
+    expect(body[0]).toMatchObject({ agent_id: "carla_mendes", cases: 3, urgent_cases: 2 });
+  });
+
+  it("GET /api/reports/escalations lists the cases that need a person", async () => {
+    const body = await (await fetch(`${base}/api/reports/escalations`)).json();
+    expect(body[0]).toMatchObject({ case_id: "S3", severity: "sev2" });
   });
 });
 

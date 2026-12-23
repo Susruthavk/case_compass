@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import {
   caseExists, getCase, insertCase, listAccounts, listAgents, listCases, listRoutingRecords, listSkills,
+  reportEscalations, reportOutcomes, reportWorkload,
 } from "./queries.js";
 import { RoutingError } from "./routing/errors.js";
 import { routeCaseById } from "./service.js";
@@ -99,3 +100,14 @@ api.get("/routing-records", handle(async (req, res) => {
   const caseId = typeof req.query.case_id === "string" ? req.query.case_id : undefined;
   res.json(await listRoutingRecords(caseId));
 }));
+
+// ---- manager view ------------------------------------------------------------
+
+// How routing went, per target level (cases, assigned, escalated, fallback used, escalation rate).
+api.get("/reports/outcomes", handle(async (_req, res) => res.json(await reportOutcomes())));
+
+// Who is carrying the work: assigned cases per agent, and how many were Sev-1 or Sev-2.
+api.get("/reports/workload", handle(async (_req, res) => res.json(await reportWorkload())));
+
+// Cases that still need a person to step in, most urgent first.
+api.get("/reports/escalations", handle(async (_req, res) => res.json(await reportEscalations())));

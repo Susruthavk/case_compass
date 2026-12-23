@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { getCase, insertRoutingRecord, listAgents, loadByAgent, updateCaseRouting } from "./queries.js";
+import { getCase, insertRoutingRecord, listAgents, listCases, loadByAgent, updateCaseRouting } from "./queries.js";
 import { routeCase, type Decision, type EngineAgent, type EngineCase } from "./routing/engine.js";
 import { RoutingError } from "./routing/errors.js";
 import { buildRoutingRecord } from "./routing/record.js";
@@ -66,4 +66,23 @@ export async function routeCaseById(
   }
 
   return { decision, record_id: record.record_id, notification };
+}
+
+// Routes every case that is still "new", oldest first, so the load builds up in the order cases arrived.
+// Used at startup for the seeded cases. One broken case is logged and skipped, it never stops the others.
+export async function routeAllNew(
+  send: (payload: WebhookPayload) => Promise<WebhookResult> = sendWebhook,
+): Promise<{ routed: number; failed: number }> {
+  let routed = 0;
+  let failed = 0;
+  for (const waiting of await listCases("new")) {
+    try {
+      await routeCaseById(waiting.case_id, send);
+      routed++;
+    } catch (err) {
+      failed++;
+      console.error(`could not route ${waiting.case_id}:`, err);
+    }
+  }
+  return { routed, failed };
 }

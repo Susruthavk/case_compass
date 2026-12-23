@@ -14,6 +14,9 @@ Base URL: `http://localhost:3001`. All responses are JSON. Times are UTC ISO str
 | `GET /api/cases?status=new` | Cases with account name and criticality. `status` is optional (`new`, `assigned`, `needs_escalation`) |
 | `GET /api/cases/:id` | One case with its routing records |
 | `POST /api/cases/:id/route` | Routes a case that is still `new` (for example a seeded scenario case). 404 if unknown, 409 if already routed |
+| `GET /api/reports/outcomes` | Manager view: per target level, how many cases, assigned, escalated, fallback used, escalation rate |
+| `GET /api/reports/workload` | Manager view: assigned cases per agent, and how many were Sev-1 or Sev-2 |
+| `GET /api/reports/escalations` | Manager view: cases still needing a person to step in, most urgent first |
 | `GET /api/routing-records?case_id=S1` | Routing records, newest first. `case_id` is optional |
 
 `/api/availability` returns facts only. Who is eligible is decided by the routing rules, so the screen and the engine cannot disagree.
@@ -48,3 +51,12 @@ A new case is saved with status `new`. The routing engine is called from this en
 4. For Sev-1 and Sev-2 cases that were assigned, a mocked webhook is "sent": the message is written to the backend log, nothing leaves the machine.
 
 The answer is the case plus a `routing` object (`decision`, `record_id`, `notification`). If routing fails for an unexpected reason, the case stays `new`, the answer has `routing: null` and a `routing_error`, and `POST /api/cases/:id/route` can try again. A failed webhook never undoes the decision.
+
+## Seeded cases are routed at startup
+
+The 15 seeded cases (S1 to S5 from the brief, C01 to C10 added to cover ties, fallback and escalation) start as `new`.
+When the backend starts it routes every case that is still `new`, oldest first, so the load builds up in the order cases arrived and the screens have decisions to show right away. Restarting does not route anything twice, because only `new` cases are routed.
+
+## Manager reports
+
+The three `/api/reports/*` endpoints read the append only `routing_records` table (joined to current cases, accounts and agents with `FINAL`), so they answer from facts that never change.

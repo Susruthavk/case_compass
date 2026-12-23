@@ -8,17 +8,23 @@ const fake = vi.hoisted(() => ({
   load: {} as Record<string, number>,
   records: [] as unknown[],
   updates: [] as unknown[],
+  waiting: [] as Array<{ case_id: string }>,
+  failFor: undefined as undefined | string,
 }));
 
 vi.mock("./queries.js", () => ({
-  getCase: async () => fake.theCase,
+  getCase: async (id: string) => {
+    if (id === fake.failFor) throw new Error("database is down");
+    return fake.theCase ? { ...fake.theCase, case_id: id } : undefined;
+  },
+  listCases: async () => fake.waiting,
   listAgents: async () => fake.agents,
   loadByAgent: async () => fake.load,
   insertRoutingRecord: async (row: unknown) => { fake.records.push(row); },
   updateCaseRouting: async (...args: unknown[]) => { fake.updates.push(args); },
 }));
 
-const { routeCaseById } = await import("./service.js");
+const { routeCaseById, routeAllNew } = await import("./service.js");
 
 const agent = (agent_id: string, over: Record<string, unknown> = {}) => ({
   agent_id,
@@ -56,6 +62,8 @@ beforeEach(() => {
   fake.load = {};
   fake.records.length = 0;
   fake.updates.length = 0;
+  fake.waiting = [];
+  fake.failFor = undefined;
 });
 
 describe("routeCaseById", () => {
@@ -129,5 +137,26 @@ describe("routeCaseById", () => {
   it("returns 422 when the account is missing", async () => {
     fake.theCase = savedCase({ criticality: null });
     await expect(routeCaseById("S1", vi.fn())).rejects.toMatchObject({ status: 422, code: "unknown_account" });
+  });
+});
+
+describe("routeAllNew", () => {
+  it("routes every waiting case, oldest first, and counts them", async () => {
+    fake.waiting = [{ case_id: "A" }, { case_id: "B" }];
+    const out = await routeAllNew(vi.fn());
+    expect(out).toEqual({ routed: 2, failed: 0 });
+    expect(fake.records.map((r) => (r as { case_id: string }).case_id)).toEqual(["A", "B"]);
+  });
+
+  it("skips a case that fails and still routes the rest", async () => {
+    fake.waiting = [{ case_id: "A" }, { case_id: "BAD" }, { case_id: "C" }];
+    fake.failFor = "BAD";
+    const out = await routeAllNew(vi.fn());
+    expect(out).toEqual({ routed: 2, failed: 1 });
+    expect(fake.records).toHaveLength(2);
+  });
+
+  it("does nothing when no case is waiting", async () => {
+    expect(await routeAllNew(vi.fn())).toEqual({ routed: 0, failed: 0 });
   });
 });

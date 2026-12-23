@@ -71,7 +71,7 @@ describe("seed files in data/seed", () => {
     expect(off("dev_raman").start_at).toBe("2027-03-15 04:00:00.000"); // swapped dates read as 15 to 19
   });
 
-  it("loads the five scenario cases exactly as in the brief", () => {
+  it("loads the five scenario cases exactly as in the brief, plus extra cases", () => {
     const crit = (accountId: string) => seed.accounts.find((a) => a.account_id === accountId)!.criticality;
     const expected: [string, number, string, string, string][] = [
       // id, account criticality, severity, skill, received (UTC)
@@ -81,7 +81,7 @@ describe("seed files in data/seed", () => {
       ["S4", 1, "sev1", "security-access", "2027-03-18 02:00:00.000"],
       ["S5", 4, "sev2", "security-access", "2027-03-16 06:00:00.000"],
     ];
-    expect(seed.cases).toHaveLength(5);
+    expect(seed.cases.length).toBeGreaterThanOrEqual(15); // the brief asks for at least 15
     for (const [id, criticality, severity, skill, received] of expected) {
       const c = seed.cases.find((x) => x.case_id === id)!;
       expect(crit(c.account_id)).toBe(criticality);
