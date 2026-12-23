@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { db } from "./db.js";
-import { dbToIso } from "./time.js";
+import { dbToIso, isoToDb } from "./time.js";
 import type { NewCase } from "./validation.js";
+import type { RoutingRecordRow } from "./routing/record.js";
 
 // Every table that changes over time is a ReplacingMergeTree.
 // FINAL gives the newest version of each row, and is_deleted = 0 hides removed rows.
@@ -27,6 +28,11 @@ export const SQL = {
                           target_level, assigned_level, winner_agent_id, used_fallback,
                           candidates, explanation, rules_version
                    FROM routing_records ORDER BY decided_at DESC, record_id`,
+  // Load = how many cases an agent currently holds (used by the least loaded tie break).
+  load: `SELECT assigned_agent_id AS agent_id, count() AS n
+         FROM cases FINAL
+         WHERE status = 'assigned' AND assigned_agent_id IS NOT NULL
+         GROUP BY assigned_agent_id`,
 } as const;
 
 async function rows<T>(query: string, params?: Record<string, unknown>): Promise<T[]> {
@@ -119,4 +125,42 @@ export async function insertCase(input: NewCase) {
     format: "JSONEachRow",
   });
   return case_id;
+}
+
+// ---- routing writes ----------------------------------------------------------
+
+// agent_id -> number of cases that agent currently holds
+export async function loadByAgent(): Promise<Record<string, number>> {
+  const found = await rows<{ agent_id: string; n: string }>(SQL.load);
+  const load: Record<string, number> = {};
+  for (const row of found) load[row.agent_id] = Number(row.n);
+  return load;
+}
+
+// Routing decisions are facts, so this only ever adds a row.
+export async function insertRoutingRecord(row: RoutingRecordRow) {
+  await db.insert({ table: "routing_records", values: [row], format: "JSONEachRow" });
+}
+
+// A case changes status over time, so we add a newer version of its row (ReplacingMergeTree).
+// +1 keeps this version above the one written a moment ago when the case was created.
+export async function updateCaseRouting(
+  c: { case_id: string; account_id: string; severity: string; required_skills: string[]; received_at: string },
+  status: "assigned" | "needs_escalation",
+  agentId: string | null,
+) {
+  await db.insert({
+    table: "cases",
+    values: [{
+      case_id: c.case_id,
+      account_id: c.account_id,
+      severity: c.severity,
+      required_skills: c.required_skills,
+      received_at: isoToDb(c.received_at),
+      status,
+      assigned_agent_id: agentId,
+      version: Date.now() + 1,
+    }],
+    format: "JSONEachRow",
+  });
 }

@@ -13,6 +13,7 @@ Base URL: `http://localhost:3001`. All responses are JSON. Times are UTC ISO str
 | `GET /api/availability?at=<ISO time>` | Each agent's local date, time and weekday at that moment, plus shift and time off. `at` defaults to now |
 | `GET /api/cases?status=new` | Cases with account name and criticality. `status` is optional (`new`, `assigned`, `needs_escalation`) |
 | `GET /api/cases/:id` | One case with its routing records |
+| `POST /api/cases/:id/route` | Routes a case that is still `new` (for example a seeded scenario case). 404 if unknown, 409 if already routed |
 | `GET /api/routing-records?case_id=S1` | Routing records, newest first. `case_id` is optional |
 
 `/api/availability` returns facts only. Who is eligible is decided by the routing rules, so the screen and the engine cannot disagree.
@@ -36,3 +37,14 @@ curl -X POST http://localhost:3001/api/cases \
 Responses: `201` with the saved case, `400` with `{"error":"validation_failed","details":[{"field":"severity","message":"..."}]}` listing every problem, `409` if the `case_id` already exists.
 
 A new case is saved with status `new`. The routing engine is called from this endpoint once it exists.
+
+## What happens when a case is created
+
+`POST /api/cases` saves the case, then routes it straight away:
+
+1. The routing engine decides (rules 1 to 6, plus the `notify` flag for rule 7).
+2. One row is added to `routing_records` (append only). It holds who was considered, why each agent was left out or ranked, and who won (rule 8).
+3. The case row gets a newer version with status `assigned` or `needs_escalation`.
+4. For Sev-1 and Sev-2 cases that were assigned, a mocked webhook is "sent": the message is written to the backend log, nothing leaves the machine.
+
+The answer is the case plus a `routing` object (`decision`, `record_id`, `notification`). If routing fails for an unexpected reason, the case stays `new`, the answer has `routing: null` and a `routing_error`, and `POST /api/cases/:id/route` can try again. A failed webhook never undoes the decision.

@@ -20,11 +20,23 @@ vi.mock("./queries.js", () => ({
     severities: ["sev1"], work_days: [1, 2, 3, 4, 5], work_start: "09:00", work_end: "17:00", skills: [], time_off: [],
   }],
   listCases: async () => [],
-  getCase: async (id: string) => (id === "C-1" ? { case_id: "C-1", status: "new" } : undefined),
+  getCase: async (id: string) => (["C-1", "boom"].includes(id) ? { case_id: id, status: "new" } : undefined),
   listRoutingRecords: async () => [],
   caseExists: async (id: string) => fake.existing.has(id),
   insertCase: async (input: unknown) => { fake.inserted.push(input); return "C-1"; },
 }));
+
+vi.mock("./service.js", async () => {
+  const { RoutingError } = await import("./routing/errors.js");
+  return {
+    routeCaseById: async (id: string) => {
+      if (id === "nope") throw new RoutingError(404, "not_found", `No case "${id}"`);
+      if (id === "done") throw new RoutingError(409, "already_routed", `Case "${id}" is already assigned`);
+      if (id === "boom") throw new Error("engine exploded");
+      return { decision: { outcome: "assigned", assigned_agent_id: "omar_haddad" }, record_id: "r1", notification: null };
+    },
+  };
+});
 
 const { createApp } = await import("./app.js");
 
@@ -46,7 +58,7 @@ describe("POST /api/cases", () => {
   it("creates a case and returns 201", async () => {
     const res = await post(good);
     expect(res.status).toBe(201);
-    expect(await res.json()).toMatchObject({ case_id: "C-1", status: "new" });
+    expect(await res.json()).toMatchObject({ case_id: "C-1", routing: { decision: { outcome: "assigned" } } });
     expect(fake.inserted).toHaveLength(1);
   });
 
@@ -76,6 +88,28 @@ describe("POST /api/cases", () => {
     const res = await post({ ...good, case_id: "S1" });
     expect(res.status).toBe(409);
     expect(fake.inserted).toHaveLength(0);
+  });
+});
+
+describe("POST /api/cases/:id/route", () => {
+  const route = (id: string) => fetch(`${base}/api/cases/${id}/route`, { method: "POST" });
+
+  it("routes a case and returns the decision", async () => {
+    const res = await route("C-1");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ case_id: "C-1", routing: { record_id: "r1" } });
+  });
+
+  it("returns 404 for an unknown case", async () => {
+    const res = await route("nope");
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toBe("not_found");
+  });
+
+  it("returns 409 when the case was already routed", async () => {
+    const res = await route("done");
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("already_routed");
   });
 });
 

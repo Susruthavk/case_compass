@@ -2,13 +2,18 @@ import { Router, type NextFunction, type Request, type RequestHandler, type Resp
 import {
   caseExists, getCase, insertCase, listAccounts, listAgents, listCases, listRoutingRecords, listSkills,
 } from "./queries.js";
+import { RoutingError } from "./routing/errors.js";
+import { routeCaseById } from "./service.js";
 import { localParts } from "./time.js";
 import { validateNewCase } from "./validation.js";
 
 // Express 4 does not catch errors from async handlers by itself, so every handler goes through this.
 const handle = (fn: (req: Request, res: Response) => Promise<unknown>): RequestHandler =>
   (req: Request, res: Response, next: NextFunction) => {
-    fn(req, res).catch(next);
+    fn(req, res).catch((err) => {
+      if (err instanceof RoutingError) return res.status(err.status).json({ error: err.code, message: err.message });
+      next(err);
+    });
   };
 
 export const api = Router();
@@ -58,9 +63,9 @@ api.get("/cases/:id", handle(async (req, res) => {
   res.json({ ...found, routing_records: await listRoutingRecords(found.case_id) });
 }));
 
-// Create a case. Validation errors come back as 400 with a list of fields and messages.
-// The case is saved with status "new". When the routing engine exists (#9 to #16),
-// it is called right here, after the insert, and its decision is stored as a routing record.
+// Create a case and route it straight away. Validation errors come back as 400 with a list of fields and messages.
+// The case is saved first. If routing then fails for an unexpected reason, the case stays "new",
+// the answer says why in `routing_error`, and POST /api/cases/:id/route can try again.
 api.post("/cases", handle(async (req, res) => {
   const [accounts, skills] = await Promise.all([listAccounts(), listSkills()]);
   const checked = validateNewCase(req.body, {
@@ -73,7 +78,19 @@ api.post("/cases", handle(async (req, res) => {
     return res.status(409).json({ error: "conflict", message: `Case "${checked.value.case_id}" already exists` });
   }
   const id = await insertCase(checked.value);
-  res.status(201).json(await getCase(id));
+  try {
+    const routing = await routeCaseById(id);
+    res.status(201).json({ ...(await getCase(id)), routing });
+  } catch (err) {
+    console.error("routing failed for", id, err);
+    res.status(201).json({ ...(await getCase(id)), routing: null, routing_error: err instanceof Error ? err.message : String(err) });
+  }
+}));
+
+// Route a case that is still "new", for example one of the seeded scenario cases.
+api.post("/cases/:id/route", handle(async (req, res) => {
+  const routing = await routeCaseById(req.params.id);
+  res.json({ ...(await getCase(req.params.id)), routing });
 }));
 
 // ---- routing records ---------------------------------------------------------
