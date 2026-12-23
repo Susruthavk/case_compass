@@ -169,4 +169,26 @@ describe("routeCase", () => {
     const agents = [agent("a", "L1"), agent("b", "L1")];
     expect(routeCase(theCase(), agents, { a: 1, b: 1 })).toEqual(routeCase(theCase(), agents, { a: 1, b: 1 }));
   });
+  it("names the weekday when an agent is off that day, even if the clock time is inside their shift", () => {
+    // Friday 2027-03-19 21:30 UTC is 14:30 in Los Angeles. This agent works Monday to Thursday.
+    const monToThu = { timezone: "America/Los_Angeles", work_days: [1, 2, 3, 4], work_start: "07:00", work_end: "17:00" };
+    const d = routeCase(theCase({ received_at: new Date("2027-03-19T21:30:00Z") }), [agent("carla", "L1", { shift: monToThu })], {});
+    expect(d.outcome).toBe("escalated");
+    expect(find(d, "carla").reason).toMatch(/Fri 14:30/);
+    expect(find(d, "carla").reason).toMatch(/Mon, Tue, Wed, Thu/);
+  });
+
+  it("explains why an eligible fallback level agent was not used", () => {
+    const d = routeCase(theCase({ account_criticality: 4 }), [agent("carla", "L2"), agent("mei", "L3")], {});
+    expect(d.assigned_agent_id).toBe("carla");
+    expect(find(d, "mei").status).toBe("not_in_pool");
+    expect(find(d, "mei").reason).toMatch(/only used when no L2 agent/);
+  });
+
+  it("says plainly when an agent has no matching skill", () => {
+    const noSkill = agent("sofia", "L1", { skills: [{ skill: "kafka-integration", proficiency: 5 }] });
+    const d = routeCase(theCase(), [agent("ben", "L1"), noSkill], {});
+    expect(d.assigned_agent_id).toBe("ben");
+    expect(find(d, "sofia").reason).toMatch(/No matching skill/);
+  });
 });
