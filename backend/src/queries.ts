@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { db } from "./db.js";
 import { dbToIso, isoToDb } from "./time.js";
+import type { NewAgent, NewSkill } from "./agentValidation.js";
 import type { NewCase } from "./validation.js";
 import type { RoutingRecordRow } from "./routing/record.js";
 
@@ -156,6 +157,38 @@ export async function insertCase(input: NewCase) {
     format: "JSONEachRow",
   });
   return case_id;
+}
+
+// ---- agent and skill writes ----------------------------------------------------
+// Nothing is updated in place. An edit adds a newer version of the row (ReplacingMergeTree),
+// and a skill taken away from an agent is added again with is_deleted = 1.
+
+export async function getAgent(agentId: string) {
+  return (await listAgents()).find((a) => a.agent_id === agentId);
+}
+
+// removedSkills are skills the agent had before and no longer has.
+export async function saveAgent(agent: NewAgent, removedSkills: string[] = []) {
+  const version = Date.now();
+  const skillRows = [
+    ...agent.skills.map((s) => ({ agent_id: agent.agent_id, skill: s.skill, proficiency: s.proficiency, is_deleted: 0, version })),
+    ...removedSkills.map((skill) => ({ agent_id: agent.agent_id, skill, proficiency: 1, is_deleted: 1, version })),
+  ];
+  // ClickHouse has no transaction across tables. Skills go in first, then the profile row.
+  if (skillRows.length > 0) await db.insert({ table: "agent_skills", values: skillRows, format: "JSONEachRow" });
+  await db.insert({
+    table: "agents",
+    values: [{
+      agent_id: agent.agent_id, name: agent.name, email: agent.email, region: agent.region, timezone: agent.timezone,
+      level: agent.level, severities: agent.severities, work_days: agent.work_days,
+      work_start: agent.work_start, work_end: agent.work_end, is_deleted: 0, version,
+    }],
+    format: "JSONEachRow",
+  });
+}
+
+export async function saveSkill(input: NewSkill) {
+  await db.insert({ table: "skills", values: [{ ...input, version: Date.now() }], format: "JSONEachRow" });
 }
 
 // ---- routing writes ----------------------------------------------------------

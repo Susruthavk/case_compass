@@ -6,19 +6,27 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 // status codes, error format and what gets saved. The SQL itself is tested against ClickHouse.
 const fake = vi.hoisted(() => ({
   accounts: [{ account_id: "acc_08", name: "Harbor Bank", criticality: 5 }],
-  skills: [{ skill: "replication", description: "" }],
+  skills: [{ skill: "replication", description: "" }, { skill: "billing", description: "" }],
   inserted: [] as unknown[],
   existing: new Set<string>(),
+  savedAgents: [] as { agent: unknown; removed: string[] }[],
+  savedSkills: [] as unknown[],
+}));
+
+const omar = vi.hoisted(() => ({
+  agent_id: "omar_haddad", name: "Omar Haddad", email: "o@x.com", region: "EMEA", timezone: "Europe/Berlin", level: "L2",
+  severities: ["sev1"], work_days: [1, 2, 3, 4, 5], work_start: "09:00", work_end: "17:00",
+  skills: [{ skill: "replication", proficiency: 5 }, { skill: "billing", proficiency: 2 }], time_off: [],
 }));
 
 vi.mock("./db.js", () => ({ db: {}, ping: async () => true }));
 vi.mock("./queries.js", () => ({
   listSkills: async () => fake.skills,
   listAccounts: async () => fake.accounts,
-  listAgents: async () => [{
-    agent_id: "omar_haddad", name: "Omar Haddad", email: "o@x.com", region: "EMEA", timezone: "Europe/Berlin", level: "L2",
-    severities: ["sev1"], work_days: [1, 2, 3, 4, 5], work_start: "09:00", work_end: "17:00", skills: [], time_off: [],
-  }],
+  listAgents: async () => [omar],
+  getAgent: async (id: string) => (id === "omar_haddad" ? omar : undefined),
+  saveAgent: async (agent: unknown, removed: string[] = []) => { fake.savedAgents.push({ agent, removed }); },
+  saveSkill: async (skill: unknown) => { fake.savedSkills.push(skill); },
   listCases: async () => [],
   getCase: async (id: string) => (["C-1", "boom"].includes(id) ? { case_id: id, status: "new" } : undefined),
   listRoutingRecords: async () => [],
@@ -50,7 +58,9 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 afterAll(() => { server.close(); });
-beforeEach(() => { fake.inserted.length = 0; fake.existing.clear(); });
+beforeEach(() => {
+  fake.inserted.length = 0; fake.existing.clear(); fake.savedAgents.length = 0; fake.savedSkills.length = 0;
+});
 
 const post = (body: unknown, raw = false) =>
   fetch(`${base}/api/cases`, { method: "POST", headers: { "Content-Type": "application/json" }, body: raw ? (body as string) : JSON.stringify(body) });
@@ -151,6 +161,19 @@ describe("read endpoints", () => {
     expect(body.agents[0]).toMatchObject({ agent_id: "omar_haddad", local_time: "16:30", local_weekday: 3 });
   });
 
+  it("GET /api/availability says who is working and who is on time off, using the routing rules", async () => {
+    const wed = await (await fetch(`${base}/api/availability?at=2027-03-17T15:30:00Z`)).json();
+    expect(wed.agents[0]).toMatchObject({ working_now: true, on_time_off: false });
+    const night = await (await fetch(`${base}/api/availability?at=2027-03-17T20:30:00Z`)).json();
+    expect(night.agents[0]).toMatchObject({ working_now: false });
+  });
+
+  it("allows PUT from the browser (CORS preflight)", async () => {
+    const res = await fetch(`${base}/api/agents/omar_haddad`, { method: "OPTIONS" });
+    expect(res.status).toBe(204);
+    expect(res.headers.get("access-control-allow-methods")).toContain("PUT");
+  });
+
   it("GET /api/availability rejects a bad date", async () => {
     const res = await fetch(`${base}/api/availability?at=tomorrow`);
     expect(res.status).toBe(400);
@@ -160,5 +183,98 @@ describe("read endpoints", () => {
     const res = await fetch(`${base}/api/nothing`);
     expect(res.status).toBe(404);
     expect((await res.json()).error).toBe("not_found");
+  });
+});
+
+const send = (method: string, path: string, body: unknown) =>
+  fetch(`${base}/api${path}`, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+const newAgent = {
+  name: "Tunde Bakare", email: "tunde@example.com", region: "EMEA", timezone: "Europe/London", level: "L1",
+  severities: ["sev3"], work_days: [1, 2, 3, 4, 5], work_start: "09:00", work_end: "17:00",
+  skills: [{ skill: "billing", proficiency: 3 }],
+};
+
+describe("POST /api/agents", () => {
+  it("creates an agent, makes the id from the name and returns 201", async () => {
+    const res = await send("POST", "/agents", newAgent);
+    expect(res.status).toBe(201);
+    expect(fake.savedAgents).toHaveLength(1);
+    expect(fake.savedAgents[0].agent).toMatchObject({ agent_id: "tunde_bakare", level: "L1" });
+    expect(fake.savedAgents[0].removed).toEqual([]);
+  });
+
+  it("returns 400 with every problem and saves nothing", async () => {
+    const res = await send("POST", "/agents", { ...newAgent, region: "LATAM", timezone: "Mars/Base" });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toBe("validation_failed");
+    expect(body.details.map((d: { field: string }) => d.field)).toEqual(["region", "timezone"]);
+    expect(fake.savedAgents).toHaveLength(0);
+  });
+
+  it("returns 400 for a skill that is not in the catalogue", async () => {
+    const res = await send("POST", "/agents", { ...newAgent, skills: [{ skill: "cooking", proficiency: 3 }] });
+    expect(res.status).toBe(400);
+    expect((await res.json()).details[0].field).toBe("skills");
+  });
+
+  it("returns 409 if the agent id is taken", async () => {
+    const res = await send("POST", "/agents", { ...newAgent, agent_id: "omar_haddad" });
+    expect(res.status).toBe(409);
+    expect(fake.savedAgents).toHaveLength(0);
+  });
+});
+
+describe("PUT /api/agents/:id", () => {
+  const edited = { ...newAgent, name: "Omar Haddad", level: "L3", skills: [{ skill: "replication", proficiency: 4 }] };
+
+  it("edits an agent and tells the store which skills were taken away", async () => {
+    const res = await send("PUT", "/agents/omar_haddad", edited);
+    expect(res.status).toBe(200);
+    expect(fake.savedAgents[0].agent).toMatchObject({ agent_id: "omar_haddad", level: "L3" });
+    expect(fake.savedAgents[0].removed).toEqual(["billing"]);
+  });
+
+  it("returns 404 for an unknown agent", async () => {
+    const res = await send("PUT", "/agents/nobody", edited);
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toBe("not_found");
+  });
+
+  it("returns 400 when the body names a different agent", async () => {
+    const res = await send("PUT", "/agents/omar_haddad", { ...edited, agent_id: "someone_else" });
+    expect(res.status).toBe(400);
+    expect(fake.savedAgents).toHaveLength(0);
+  });
+
+  it("returns 400 for invalid fields and saves nothing", async () => {
+    const res = await send("PUT", "/agents/omar_haddad", { ...edited, severities: [] });
+    expect(res.status).toBe(400);
+    expect(fake.savedAgents).toHaveLength(0);
+  });
+});
+
+describe("skills", () => {
+  it("POST /api/skills adds a new skill", async () => {
+    const res = await send("POST", "/skills", { skill: "kafka-integration", description: "Kafka engine" });
+    expect(res.status).toBe(201);
+    expect(fake.savedSkills).toEqual([{ skill: "kafka-integration", description: "Kafka engine" }]);
+  });
+
+  it("POST /api/skills returns 409 for a skill that exists and 400 for a bad name", async () => {
+    expect((await send("POST", "/skills", { skill: "billing" })).status).toBe(409);
+    expect((await send("POST", "/skills", { skill: "Not Valid" })).status).toBe(400);
+    expect(fake.savedSkills).toHaveLength(0);
+  });
+
+  it("PUT /api/skills/:skill changes the description", async () => {
+    const res = await send("PUT", "/skills/billing", { description: "Plans and invoices" });
+    expect(res.status).toBe(200);
+    expect(fake.savedSkills).toEqual([{ skill: "billing", description: "Plans and invoices" }]);
+  });
+
+  it("PUT /api/skills/:skill returns 404 for an unknown skill", async () => {
+    expect((await send("PUT", "/skills/nope", { description: "x" })).status).toBe(404);
   });
 });

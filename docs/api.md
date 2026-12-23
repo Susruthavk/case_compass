@@ -19,7 +19,43 @@ Base URL: `http://localhost:3001`. All responses are JSON. Times are UTC ISO str
 | `GET /api/reports/escalations` | Manager view: cases still needing a person to step in, most urgent first |
 | `GET /api/routing-records?case_id=S1` | Routing records, newest first. `case_id` is optional |
 
+## Writing
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/agents` | Creates an agent with skills and severities. 201, 400 (validation) or 409 (id taken) |
+| `PUT /api/agents/:id` | Edits an agent. Send the whole profile again, the skill list replaces the old one. 200, 400 or 404 |
+| `POST /api/skills` | Adds a skill to the catalogue. 201, 400 or 409 |
+| `PUT /api/skills/:skill` | Changes a skill's description (the name is the key). 200, 400 or 404 |
+| `POST /api/cases` | Creates a case and routes it (see below) |
+
 `/api/availability` returns facts only. Who is eligible is decided by the routing rules, so the screen and the engine cannot disagree.
+
+## Creating and editing agents
+
+```
+curl -X POST http://localhost:3001/api/agents \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Tunde Bakare","email":"tunde@example.com","region":"EMEA","timezone":"Europe/London","level":"L1",
+       "severities":["sev3"],"work_days":[1,2,3,4,5],"work_start":"09:00","work_end":"17:00",
+       "skills":[{"skill":"billing","proficiency":3}]}'
+```
+
+| Field | Rule |
+|---|---|
+| `agent_id` | Optional: lowercase letters, numbers, `_`. Made from the name if left out (`Liam O'Connor` becomes `liam_oconnor`). When editing, the id in the URL is used |
+| `name`, `email` | Required. Email must look like an email |
+| `region` | `AMER`, `EMEA` or `APAC` |
+| `timezone` | A real IANA name, like `Europe/Berlin` |
+| `level` | `L1`, `L2` or `L3` |
+| `severities` | At least one of `sev1`, `sev2`, `sev3`, no repeats. These are the severities the agent may take (rule 3) |
+| `work_days` | At least one day, 1 (Monday) to 7 (Sunday), no repeats |
+| `work_start`, `work_end` | `HH:MM` local time. End earlier than start means an overnight shift. They cannot be equal |
+| `skills` | Up to 20 of `{skill, proficiency}`. The skill must be in the catalogue, proficiency is 1 to 5, no repeats. May be empty |
+
+A bad request returns `400` with `{"error":"validation_failed","details":[{"field":"timezone","message":"..."}]}` listing every problem at once.
+
+Nothing is updated in place. An edit adds a newer version of the agent row, and a skill taken away is added again as deleted (ReplacingMergeTree, read with `FINAL`). There is no delete endpoint, see the cut list.
 
 ## Creating a case
 
